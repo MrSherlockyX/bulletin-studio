@@ -1,0 +1,59 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// Auth-ready user model (optional in V1; no login required yet)
+model User {
+  id        String            @id @default(cuid())
+  email     String            @unique
+  name      String
+  role      String            @default("editor") // admin | editor | reviewer
+  createdAt DateTime          @default(now())
+  comments  BulletinComment[]
+}
+
+model Template {
+  id          String     @id @default(cuid())
+  name        String
+  description String     @default("")
+  pageSize    String     @default("A4_LANDSCAPE") // A4_LANDSCAPE | A4_PORTRAIT | SLIDE_16_9
+  themeJson   String     @default("{}")
+  pagesJson   String     @default("[]")
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  bulletins   Bulletin[]
+}
+
+model Bulletin {
+  id                   String            @id @default(cuid())
+  title                String
+  periodLabel          String            @default("")
+  status               String            @default("DRAFT") // DRAFT | IN_REVIEW | FINALIZED
+  templateId           String
+  template             Template          @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  templateSnapshotJson String            @default("{}")
+  dataJson             String            @default("{}")
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+  comments             BulletinComment[]
+}
+
+model BulletinComment {
+  id         String   @id @default(cuid())
+  bulletinId String
+  bulletin   Bulletin @relation(fields: [bulletinId], references: [id], onDelete: Cascade)
+  widgetId   String
+  authorName String   @default("Equipe")
+  teamName   String   @default("")
+  authorId   String?
+  author     User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  content    String   @default("")
+  updatedAt  DateTime @updatedAt
+
+  @@unique([bulletinId, widgetId])
+}
