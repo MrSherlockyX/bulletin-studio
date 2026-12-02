@@ -41,12 +41,15 @@ export interface EditorState {
   selectedWidgetIds: string[];
   zoom: number;
   clipboard: BulletinWidget[];
+  isDirty: boolean;
   history: {
     past: EditorSnapshot[];
     future: EditorSnapshot[];
   };
 
   loadTemplate: (payload: LoadTemplatePayload) => void;
+  markClean: () => void;
+  commitHistorySnapshot: () => void;
   setTemplateName: (name: string) => void;
   setPageSize: (pageSize: PageSize) => void;
   setTheme: (themePatch: Partial<BulletinTheme>) => void;
@@ -68,7 +71,8 @@ export interface EditorState {
   selectWidgets: (widgetIds: string[]) => void;
   updateWidget: (
     widgetId: string,
-    patch: Partial<Omit<BulletinWidget, 'id' | 'type'>>
+    patch: Partial<Omit<BulletinWidget, 'id' | 'type'>>,
+    options?: { skipHistory?: boolean }
   ) => void;
   moveWidgets: (updates: Array<{ id: string; x: number; y: number }>) => void;
   resizeWidgets: (
@@ -107,19 +111,7 @@ function createInitialPage(): BulletinPage {
 }
 
 function clonePages(pages: BulletinPage[]): BulletinPage[] {
-  return pages.map((page) => ({
-    ...page,
-    widgets: page.widgets.map((widget) => ({
-      ...widget,
-      config: {
-        ...widget.config,
-        series: widget.config.series?.map((item) => ({ ...item })),
-        columns: widget.config.columns?.map((col) => ({ ...col })),
-        regions: widget.config.regions ? [...widget.config.regions] : undefined,
-        colorRanges: widget.config.colorRanges?.map((range) => ({ ...range })),
-      },
-    })),
-  }));
+  return structuredClone(pages);
 }
 
 function takeSnapshot(state: EditorState): EditorSnapshot {
@@ -152,6 +144,7 @@ export const useEditorStore = create<EditorState>((set) => ({
   selectedWidgetIds: [],
   zoom: 1,
   clipboard: [],
+  isDirty: false,
   history: {
     past: [],
     future: [],
@@ -176,26 +169,38 @@ export const useEditorStore = create<EditorState>((set) => ({
         activePageId,
         selectedWidgetId: null,
         selectedWidgetIds: [],
+        isDirty: false,
         history: { past: [], future: [] },
       };
     }),
+
+  markClean: () => set({ isDirty: false }),
+
+  commitHistorySnapshot: () =>
+    set((state) => ({
+      history: pushHistory(state),
+      isDirty: true,
+    })),
 
   setTemplateName: (name) =>
     set((state) => ({
       history: pushHistory(state),
       templateName: name,
+      isDirty: true,
     })),
 
   setPageSize: (pageSize) =>
     set((state) => ({
       history: pushHistory(state),
       pageSize,
+      isDirty: true,
     })),
 
   setTheme: (themePatch) =>
     set((state) => ({
       history: pushHistory(state),
       theme: { ...state.theme, ...themePatch },
+      isDirty: true,
     })),
 
   setZoom: (zoom) =>
@@ -219,6 +224,7 @@ export const useEditorStore = create<EditorState>((set) => ({
         activePageId: newPage.id,
         selectedWidgetId: null,
         selectedWidgetIds: [],
+        isDirty: true,
       };
     }),
 
@@ -226,6 +232,7 @@ export const useEditorStore = create<EditorState>((set) => ({
     set((state) => ({
       history: pushHistory(state),
       pages: state.pages.map((p) => (p.id === pageId ? { ...p, ...patch } : p)),
+      isDirty: true,
     })),
 
   duplicatePage: (pageId) =>
@@ -252,6 +259,7 @@ export const useEditorStore = create<EditorState>((set) => ({
         activePageId: newPageId,
         selectedWidgetId: null,
         selectedWidgetIds: [],
+        isDirty: true,
       };
     }),
 
@@ -277,6 +285,7 @@ export const useEditorStore = create<EditorState>((set) => ({
         activePageId: nextActivePageId,
         selectedWidgetIds: nextSelectedIds,
         selectedWidgetId: nextSelectedIds[0] ?? null,
+        isDirty: true,
       };
     }),
 
@@ -297,6 +306,7 @@ export const useEditorStore = create<EditorState>((set) => ({
       return {
         history: pushHistory(state),
         pages: nextPages.map((p, i) => ({ ...p, order: i })),
+        isDirty: true,
       };
     }),
 
@@ -329,6 +339,7 @@ export const useEditorStore = create<EditorState>((set) => ({
         pages: updatedPages,
         selectedWidgetId: newWidget.id,
         selectedWidgetIds: [newWidget.id],
+        isDirty: true,
       };
     }),
 
@@ -373,7 +384,7 @@ export const useEditorStore = create<EditorState>((set) => ({
       };
     }),
 
-  updateWidget: (widgetId, patch) =>
+  updateWidget: (widgetId, patch, options) =>
     set((state) => {
       let changed = false;
       const updatedPages = state.pages.map((page) => {
@@ -393,8 +404,9 @@ export const useEditorStore = create<EditorState>((set) => ({
       if (!changed) return state;
 
       return {
-        history: pushHistory(state),
+        ...(options?.skipHistory ? {} : { history: pushHistory(state) }),
         pages: updatedPages,
+        isDirty: true,
       };
     }),
 
@@ -424,6 +436,7 @@ export const useEditorStore = create<EditorState>((set) => ({
       return {
         history: pushHistory(state),
         pages: updatedPages,
+        isDirty: true,
       };
     }),
 
@@ -451,6 +464,7 @@ export const useEditorStore = create<EditorState>((set) => ({
       return {
         history: pushHistory(state),
         pages: updatedPages,
+        isDirty: true,
       };
     }),
 
@@ -484,7 +498,7 @@ export const useEditorStore = create<EditorState>((set) => ({
       });
 
       if (!changed) return state;
-      return { pages: updatedPages };
+      return { pages: updatedPages, isDirty: true };
     }),
 
   resizeWidgets: (updates) =>
@@ -519,7 +533,7 @@ export const useEditorStore = create<EditorState>((set) => ({
       });
 
       if (!changed) return state;
-      return { pages: updatedPages };
+      return { pages: updatedPages, isDirty: true };
     }),
 
   groupSelectedWidgets: () =>
@@ -544,6 +558,7 @@ export const useEditorStore = create<EditorState>((set) => ({
       return {
         history: pushHistory(state),
         pages: updatedPages,
+        isDirty: true,
       };
     }),
 
@@ -571,6 +586,7 @@ export const useEditorStore = create<EditorState>((set) => ({
       return {
         history: pushHistory(state),
         pages: updatedPages,
+        isDirty: true,
       };
     }),
 
@@ -663,6 +679,7 @@ export const useEditorStore = create<EditorState>((set) => ({
       return {
         history: pushHistory(state),
         pages: updatedPages,
+        isDirty: true,
       };
     }),
 
@@ -777,6 +794,7 @@ export const useEditorStore = create<EditorState>((set) => ({
       return {
         history: pushHistory(state),
         pages: updatedPages,
+        isDirty: true,
       };
     }),
 
@@ -824,6 +842,7 @@ export const useEditorStore = create<EditorState>((set) => ({
       return {
         history: pushHistory(state),
         pages: updatedPages,
+        isDirty: true,
       };
     }),
 
@@ -850,6 +869,7 @@ export const useEditorStore = create<EditorState>((set) => ({
         pages: updatedPages,
         selectedWidgetIds: nextSelectedIds,
         selectedWidgetId: nextSelectedIds[0] ?? null,
+        isDirty: true,
       };
     }),
 
@@ -908,6 +928,7 @@ export const useEditorStore = create<EditorState>((set) => ({
         ),
         selectedWidgetIds: newIds,
         selectedWidgetId: newIds[0] ?? null,
+        isDirty: true,
       };
     }),
 
@@ -947,6 +968,7 @@ export const useEditorStore = create<EditorState>((set) => ({
         ),
         selectedWidgetIds: newIds,
         selectedWidgetId: newIds[0] ?? null,
+        isDirty: true,
       };
     }),
 
@@ -969,6 +991,7 @@ export const useEditorStore = create<EditorState>((set) => ({
         ),
         selectedWidgetIds: [],
         selectedWidgetId: null,
+        isDirty: true,
       };
     }),
 
@@ -989,6 +1012,7 @@ export const useEditorStore = create<EditorState>((set) => ({
         activePageId: previous.activePageId,
         selectedWidgetId: null,
         selectedWidgetIds: [],
+        isDirty: true,
         history: {
           past: nextPast,
           future: nextFuture,
@@ -1013,6 +1037,7 @@ export const useEditorStore = create<EditorState>((set) => ({
         activePageId: next.activePageId,
         selectedWidgetId: null,
         selectedWidgetIds: [],
+        isDirty: true,
         history: {
           past: nextPast,
           future: nextFuture,

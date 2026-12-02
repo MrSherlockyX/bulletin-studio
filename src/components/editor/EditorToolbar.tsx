@@ -32,6 +32,7 @@ export function EditorToolbar({ saving, savedAt, onSave }: EditorToolbarProps) {
     pageSize,
     zoom,
     history,
+    isDirty,
     setTemplateName,
     setPageSize,
     setZoom,
@@ -157,12 +158,21 @@ export function EditorToolbar({ saving, savedAt, onSave }: EditorToolbarProps) {
         >
           {saving ? (
             <Loader2 className="w-3.5 h-3.5 animate-spin" />
-          ) : savedAt ? (
+          ) : savedAt && !isDirty ? (
             <Check className="w-3.5 h-3.5" />
           ) : (
             <Save className="w-3.5 h-3.5" />
           )}
-          {saving ? 'Salvando...' : savedAt ? 'Salvo' : 'Salvar Template'}
+          {isDirty && !saving && (
+            <span className="h-2 w-2 rounded-full bg-amber-300" title="Alterações não salvas" />
+          )}
+          {saving
+            ? 'Salvando...'
+            : isDirty
+            ? 'Salvar alterações'
+            : savedAt
+            ? 'Salvo'
+            : 'Salvar Template'}
         </button>
       </div>
     </header>

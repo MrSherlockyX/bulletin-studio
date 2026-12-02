@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   AlignCenterHorizontal,
   AlignCenterVertical,
@@ -108,6 +108,28 @@ export function InspectorPanel() {
 
   const activePage = pages.find((p) => p.id === activePageId) ?? pages[0];
   const widget = activePage?.widgets.find((w) => w.id === selectedWidgetId) ?? null;
+
+  const geoRawJson = widget?.config.geoRawJson;
+  const geoObjectKey = widget?.config.geoObjectKey;
+  const mapFilterProperty = widget?.config.mapFilterProperty;
+
+  const parsedGeoRaw = useMemo(() => {
+    if (!geoRawJson) return null;
+    try {
+      return JSON.parse(geoRawJson);
+    } catch {
+      return null;
+    }
+  }, [geoRawJson]);
+
+  const mapFilterValues = useMemo(() => {
+    if (!parsedGeoRaw || !mapFilterProperty) return [];
+    try {
+      return getGeoPropertyValues(parsedGeoRaw, geoObjectKey, mapFilterProperty);
+    } catch {
+      return [];
+    }
+  }, [parsedGeoRaw, geoObjectKey, mapFilterProperty]);
 
   const selectedUnitsCount = (() => {
     const keys = new Set<string>();
@@ -1443,16 +1465,16 @@ export function InspectorPanel() {
                               <select
                                 value={cfg.mapFilterProperty ?? ''}
                                 onChange={(e) => {
-                                  const raw = JSON.parse(cfg.geoRawJson!);
+                                  if (!parsedGeoRaw) return;
                                   const filterProp = e.target.value;
                                   const values = getGeoPropertyValues(
-                                    raw,
+                                    parsedGeoRaw,
                                     cfg.geoObjectKey,
                                     filterProp
                                   );
                                   const filterVal = values[0] ?? '';
                                   const built = buildGeoMapFeatures(
-                                    raw,
+                                    parsedGeoRaw,
                                     cfg.geoObjectKey,
                                     cfg.geoPropertyKey,
                                     filterVal ? { property: filterProp, value: filterVal } : undefined
@@ -1482,10 +1504,10 @@ export function InspectorPanel() {
                               <select
                                 value={cfg.mapFilterValue ?? ''}
                                 onChange={(e) => {
-                                  const raw = JSON.parse(cfg.geoRawJson!);
+                                  if (!parsedGeoRaw) return;
                                   const filterVal = e.target.value;
                                   const built = buildGeoMapFeatures(
-                                    raw,
+                                    parsedGeoRaw,
                                     cfg.geoObjectKey,
                                     cfg.geoPropertyKey,
                                     filterVal && cfg.mapFilterProperty
@@ -1501,11 +1523,7 @@ export function InspectorPanel() {
                                 }}
                                 className="w-full border border-slate-200 rounded bg-white px-2 py-1 text-xs"
                               >
-                                {getGeoPropertyValues(
-                                  JSON.parse(cfg.geoRawJson),
-                                  cfg.geoObjectKey,
-                                  cfg.mapFilterProperty
-                                ).map((v) => (
+                                {mapFilterValues.map((v) => (
                                   <option key={v} value={v}>
                                     {v}
                                   </option>

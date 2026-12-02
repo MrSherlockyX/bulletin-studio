@@ -1,6 +1,6 @@
 import * as topojson from 'topojson-client';
 import type { Topology } from 'topojson-specification';
-import type { GeoMapFeature } from '@/types/bulletin';
+import type { BulletinPage, GeoMapFeature } from '@/types/bulletin';
 
 interface GeoFeatureLike {
   type: 'Feature';
@@ -227,4 +227,32 @@ export function buildGeoMapFeatures(
     regions: Array.from(regionSet).sort((a, b) => a.localeCompare(b, 'pt-BR')),
     viewBox: `0 0 ${targetW} ${targetH}`,
   };
+}
+
+/**
+ * Remove campos pesados usados apenas no Editor (como geoRawJson) antes de salvar snapshots de boletins.
+ */
+export function stripEditorOnlyFieldsFromPages(pages: BulletinPage[]): BulletinPage[] {
+  return pages.map((page) => ({
+    ...page,
+    widgets: page.widgets.map((widget) => {
+      if (
+        widget.config.geoRawJson === undefined &&
+        widget.config.geoAvailableObjects === undefined &&
+        widget.config.geoAvailableProperties === undefined
+      ) {
+        return widget;
+      }
+      const {
+        geoRawJson: _raw,
+        geoAvailableObjects: _objs,
+        geoAvailableProperties: _props,
+        ...cleanConfig
+      } = widget.config;
+      return {
+        ...widget,
+        config: cleanConfig,
+      };
+    }),
+  }));
 }

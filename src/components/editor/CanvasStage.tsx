@@ -97,6 +97,7 @@ export function CanvasStage() {
     groupSelectedWidgets,
     ungroupSelectedWidgets,
     reorderWidgetLayer,
+    commitHistorySnapshot,
     undo,
     redo,
   } = useEditorStore();
@@ -123,6 +124,7 @@ export function CanvasStage() {
     startY: number;
     axisLock?: 'x' | 'y' | null;
     moved: boolean;
+    historyCommitted: boolean;
   } | null>(null);
   const suppressClickRef = useRef(false);
   const toggledInPointerDownRef = useRef(false);
@@ -227,6 +229,7 @@ export function CanvasStage() {
             y: Math.max(0, Math.min(dims.height - w.height, w.y + dy)),
           }));
         if (updates.length > 0) {
+          commitHistorySnapshot();
           moveWidgets(updates);
         }
       }
@@ -237,6 +240,7 @@ export function CanvasStage() {
   }, [
     activePage,
     clipboard.length,
+    commitHistorySnapshot,
     copySelectedWidgets,
     deleteSelectedWidgets,
     dims.height,
@@ -303,7 +307,12 @@ export function CanvasStage() {
       const dy = (ev.clientY - dragRef.current.startY) / zoom;
       if (Math.abs(dx) > 2 || Math.abs(dy) > 2) {
         dragRef.current.moved = true;
+        if (!dragRef.current.historyCommitted) {
+          commitHistorySnapshot();
+          dragRef.current.historyCommitted = true;
+        }
       }
+      if (!dragRef.current.moved) return;
 
       if (dragRef.current.kind === 'move' && dragRef.current.widget) {
         let effectiveDx = dx;
@@ -344,7 +353,7 @@ export function CanvasStage() {
             }))
           );
         } else {
-          updateWidget(w.id, { x: anchorSnappedX, y: anchorSnappedY });
+          updateWidget(w.id, { x: anchorSnappedX, y: anchorSnappedY }, { skipHistory: true });
         }
       } else if (dragRef.current.kind === 'resize' && dragRef.current.widget && dragRef.current.dir) {
         const w = dragRef.current.widget;
@@ -356,7 +365,7 @@ export function CanvasStage() {
           32,
           24
         );
-        updateWidget(w.id, nextBox);
+        updateWidget(w.id, nextBox, { skipHistory: true });
       } else if (
         dragRef.current.kind === 'group-resize' &&
         dragRef.current.groupBox &&
@@ -437,6 +446,7 @@ export function CanvasStage() {
       startX: e.clientX,
       startY: e.clientY,
       moved: false,
+      historyCommitted: false,
     };
     attachDragListeners();
   };
@@ -458,6 +468,7 @@ export function CanvasStage() {
       startX: e.clientX,
       startY: e.clientY,
       moved: false,
+      historyCommitted: false,
     };
     attachDragListeners();
   };
@@ -489,6 +500,7 @@ export function CanvasStage() {
       startX: e.clientX,
       startY: e.clientY,
       moved: false,
+      historyCommitted: false,
     };
     attachDragListeners();
   };

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { parseBulletinFile } from '@/lib/excel/dataParser';
+import { stripEditorOnlyFieldsFromPages } from '@/lib/maps/geoParser';
 import {
   DEFAULT_THEME,
   type BulletinPage,
@@ -112,7 +113,7 @@ export async function POST(req: NextRequest) {
       name: template.name,
       pageSize: template.pageSize,
       theme,
-      pages,
+      pages: stripEditorOnlyFieldsFromPages(pages),
     });
 
     let dataJson = '{}';

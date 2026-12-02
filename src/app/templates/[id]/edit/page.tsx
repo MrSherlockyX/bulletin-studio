@@ -12,7 +12,8 @@ import { InspectorPanel } from '@/components/editor/InspectorPanel';
 export default function TemplateEditorPage() {
   const params = useParams<{ id: string }>();
   const templateId = params?.id;
-  const { loadTemplate, templateName, pageSize, theme, pages } = useEditorStore();
+  const { loadTemplate, markClean, isDirty, templateName, pageSize, theme, pages } =
+    useEditorStore();
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -66,13 +67,24 @@ export default function TemplateEditorPage() {
         }),
       });
       if (!res.ok) throw new Error('Falha ao salvar');
+      markClean();
       setSavedAt(new Date().toLocaleTimeString('pt-BR'));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao salvar');
     } finally {
       setSaving(false);
     }
-  }, [templateId, templateName, pageSize, theme, pages]);
+  }, [templateId, templateName, pageSize, theme, pages, markClean]);
+
+  useEffect(() => {
+    if (!isDirty) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [isDirty]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

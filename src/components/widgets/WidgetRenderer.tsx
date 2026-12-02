@@ -1748,7 +1748,7 @@ function renderImage(
   );
 }
 
-export function WidgetRenderer(props: WidgetRendererProps) {
+function WidgetRendererInner(props: WidgetRendererProps) {
   const { widget: rawWidget, data, theme = DEFAULT_THEME, mode, pageMarkerPrefix } = props;
 
   if (rawWidget.visible === false && mode !== 'editor') {
@@ -1834,4 +1834,6 @@ export function WidgetRenderer(props: WidgetRendererProps) {
     </div>
   );
 }
+
+export const WidgetRenderer = React.memo(WidgetRendererInner);
 export default WidgetRenderer;

@@ -1,5 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { stripEditorOnlyFieldsFromPages } from '@/lib/maps/geoParser';
+import type { BulletinPage } from '@/types/bulletin';
+
+function sanitizeSnapshotJson(rawJson: string): string {
+  try {
+    const parsed = JSON.parse(rawJson);
+    if (parsed && typeof parsed === 'object' && Array.isArray(parsed.pages)) {
+      return JSON.stringify({
+        ...parsed,
+        pages: stripEditorOnlyFieldsFromPages(parsed.pages as BulletinPage[]),
+      });
+    }
+  } catch {
+    // mantém snapshot original em caso de fallback
+  }
+  return rawJson;
+}
 
 export async function POST(
   _req: NextRequest,
@@ -25,7 +42,7 @@ export async function POST(
         periodLabel: existing.periodLabel,
         status: 'DRAFT',
         templateId: existing.templateId,
-        templateSnapshotJson: existing.templateSnapshotJson,
+        templateSnapshotJson: sanitizeSnapshotJson(existing.templateSnapshotJson),
         dataJson: existing.dataJson,
         comments: existing.comments.length
           ? {

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { chromium } from 'playwright';
+import type { BrowserContext } from 'playwright';
 import { prisma } from '@/lib/prisma';
+import { getSharedBrowser } from '@/lib/pdf/browserPool';
 import { PAGE_DIMENSIONS, type PageSize } from '@/types/bulletin';
 
 export const dynamic = 'force-dynamic';
@@ -32,15 +33,13 @@ export async function GET(
   const origin = req.nextUrl.origin;
   const printUrl = `${origin}/print/${id}`;
 
-  let browser;
+  let browserContext: BrowserContext | null = null;
   try {
-    browser = await chromium.launch({
-      headless: true,
-      args: ['--no-sandbox', '--disable-setuid-sandbox'],
-    });
-    const page = await browser.newPage({
+    const browser = await getSharedBrowser();
+    browserContext = await browser.newContext({
       viewport: { width: dims.width, height: dims.height },
     });
+    const page = await browserContext.newPage();
 
     await page.goto(printUrl, { waitUntil: 'networkidle', timeout: 30000 });
 
@@ -70,8 +69,8 @@ export async function GET(
       { status: 500 }
     );
   } finally {
-    if (browser) {
-      await browser.close();
+    if (browserContext) {
+      await browserContext.close();
     }
   }
 }
