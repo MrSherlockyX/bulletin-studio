@@ -15,6 +15,7 @@ Aplicação web modular (estilo Power BI) para criação de templates de boletin
 - **Exportação PDF:** Playwright Chromium headless via rota `/print/[id]` (`src/app/api/bulletins/[id]/pdf/route.ts`)
 - **Portátil (qualquer PC Windows):** `iniciar-bulletin-studio.bat` automatiza `.env`, `npm install`, `npx playwright install chromium`, `prisma generate` + `db push`, `npm run build`, servidor na porta `3010` e abertura do navegador.
 - **Comandos principais (executar dentro de `bulletin-studio/`):**
+  - `npm test` — suíte de testes unitários (Vitest) para marcadores, planilhas e parsers
   - `npx tsc --noEmit; if ($?) { npm run build }` — verificação de tipos + build de produção
   - `npm run start -- -p 3010` — servidor de produção (porta padrão usada no projeto: `3010`)
   - `npm run dev` — servidor de desenvolvimento
@@ -23,10 +24,12 @@ Aplicação web modular (estilo Power BI) para criação de templates de boletin
 
 ## Mapa de Arquivos Principais
 - `src/types/bulletin.ts` — Tipos centrais: `WidgetType`, `WidgetConfig`, `TextElementStyle`, `InlineValueFormat`, `ColorRange`, `ComparisonColorRule`, `BulletinPage`, `BulletinTheme`, `BulletinDataMap`.
-- `src/store/editorStore.ts` — Store Zustand com histórico (Undo/Redo), páginas (`addPage`, `duplicatePage`, `deletePage`, `reorderPages`), seleção múltipla, grupos (`groupSelectedWidgets`, `ungroupSelectedWidgets`), alinhamento/distribuição em nível de grupo, e z-index/camadas.
-- `src/components/widgets/WidgetRenderer.tsx` — Renderizador único compartilhado entre Editor, Revisão e Impressão (`/print/[id]`).
+- `src/store/editorStore.ts` — Store Zustand com histórico (Undo/Redo via `structuredClone` + `commitHistorySnapshot`), rastreamento `isDirty`, páginas (`addPage`, `duplicatePage`, `deletePage`, `reorderPages`), seleção múltipla, grupos, alinhamento/distribuição em nível de grupo e camadas.
+- `src/components/widgets/WidgetRenderer.tsx` e `src/components/widgets/renderers/` — Renderizador único memoizado (`React.memo`) dividido por família (`shared.tsx`, `MetricWidgets.tsx`, `ChartWidgets.tsx`, `DataWidgets.tsx`, `MediaWidgets.tsx`), compartilhado entre Editor, Revisão e Impressão (`/print/[id]`).
 - `src/components/editor/CanvasStage.tsx` — Canvas interativo: drag com eixo travado ao segurar `Shift` (só ativa após threshold de movimento para não conflitar com `Shift+Click` de seleção múltipla), resize, zoom, guias e popover de dados posicionado fora da caixa do módulo.
-- `src/components/editor/InspectorPanel.tsx` — Painel direito (Dados e Estilo). **Importante:** ao adicionar novas chaves visuais em `WidgetConfig`, incluí-las em `COMMON_VISUAL_KEYS` para suportar edição em seleção múltipla.
+- `src/components/editor/InspectorPanel.tsx` e `src/components/editor/inspector/` — Painel direito (Dados e Estilo) com subcomponentes modulares (`FieldHint`, `ElementTypographySection`, `RangeTxtInspectorSection`, `MapInspectorSection`, `SeriesTableInspectorSection`). **Importante:** ao adicionar novas chaves visuais em `WidgetConfig`, incluí-las em `COMMON_VISUAL_KEYS` para suportar edição em seleção múltipla.
+- `src/lib/pdf/browserPool.ts` — Instância singleton compartilhada do Chromium Playwright para exportação de PDF.
+- `src/lib/__tests__/markersAndExcel.test.ts` — Testes unitários Vitest (parser PT-BR, marcadores/ordinal, planilhas vertical/horizontal, sanitização de snapshot).
 - `src/components/editor/ModulePalette.tsx` — Lista de páginas (com reordenação por setas ↑/↓ e drag-and-drop), paleta de módulos e camadas.
 - `src/components/editor/EditorToolbar.tsx` — Toolbar superior (nome do template, tamanho da página, zoom, Undo/Redo, download do modelo `.xlsx`/`.csv` vertical/horizontal, salvar).
 - `src/lib/markers/resolveMarker.ts` — Resolução de prefixo curinga `*` (`resolveMarkerKey`), extração e interpolação de marcadores inline `{chave}` e `formatInlineValue` (inclui `ordinal` -> `1º`).

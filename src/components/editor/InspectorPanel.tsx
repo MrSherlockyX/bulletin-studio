@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   AlignCenterHorizontal,
   AlignCenterVertical,
@@ -11,77 +11,30 @@ import {
   AlignStartVertical,
   AlignVerticalSpaceBetween,
   Group,
-  HelpCircle,
-  MapPin,
-  Plus,
   Trash2,
   Ungroup,
   Upload,
 } from 'lucide-react';
 import type {
   ColorRange,
-  ComparisonColorRule,
-  ComparisonOperator,
   InlineValueFormat,
   SeriesItem,
   TableColumnDef,
-  TextElementStyle,
   WidgetConfig,
 } from '@/types/bulletin';
 import { useEditorStore } from '@/store/editorStore';
 import {
-  buildGeoMapFeatures,
-  getGeoPropertyValues,
-  inspectGeoFile,
-} from '@/lib/maps/geoParser';
-import {
   extractInlineMarkerEntries,
   resolveMarkerKey,
 } from '@/lib/markers/resolveMarker';
-
-function FieldHint({ text }: { text: string }) {
-  const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
-  const btnRef = useRef<HTMLButtonElement | null>(null);
-
-  const show = () => {
-    if (!btnRef.current) return;
-    const rect = btnRef.current.getBoundingClientRect();
-    setPos({
-      top: Math.max(8, Math.min(window.innerHeight - 120, rect.top - 4)),
-      right: window.innerWidth - rect.left + 8,
-    });
-  };
-
-  return (
-    <span className="ml-1 inline-flex items-center align-middle">
-      <button
-        ref={btnRef}
-        type="button"
-        tabIndex={-1}
-        aria-label={text}
-        onMouseEnter={show}
-        onMouseLeave={() => setPos(null)}
-        onFocus={show}
-        onBlur={() => setPos(null)}
-        className="text-slate-400 hover:text-blue-600 focus:outline-none"
-      >
-        <HelpCircle className="w-3.5 h-3.5" />
-      </button>
-      {pos && (
-        <span
-          style={{
-            position: 'fixed',
-            top: pos.top,
-            right: pos.right,
-          }}
-          className="pointer-events-none z-50 w-60 rounded-lg bg-slate-900 px-3 py-2 text-[11px] font-normal leading-snug text-white shadow-xl"
-        >
-          {text}
-        </span>
-      )}
-    </span>
-  );
-}
+import { FieldHint } from './inspector/FieldHint';
+import { ElementTypographySection } from './inspector/ElementTypographySection';
+import { RangeTxtInspectorSection } from './inspector/RangeTxtInspectorSection';
+import { MapInspectorSection } from './inspector/MapInspectorSection';
+import {
+  SeriesInspectorSection,
+  TableInspectorSection,
+} from './inspector/SeriesTableInspectorSection';
 
 export function InspectorPanel() {
   const {
@@ -101,35 +54,11 @@ export function InspectorPanel() {
   } = useEditorStore();
 
   const [tab, setTab] = useState<'data' | 'visual'>('data');
-  const [geoError, setGeoError] = useState<string | null>(null);
   const [imageError, setImageError] = useState<string | null>(null);
-  const geoInputRef = useRef<HTMLInputElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
 
   const activePage = pages.find((p) => p.id === activePageId) ?? pages[0];
   const widget = activePage?.widgets.find((w) => w.id === selectedWidgetId) ?? null;
-
-  const geoRawJson = widget?.config.geoRawJson;
-  const geoObjectKey = widget?.config.geoObjectKey;
-  const mapFilterProperty = widget?.config.mapFilterProperty;
-
-  const parsedGeoRaw = useMemo(() => {
-    if (!geoRawJson) return null;
-    try {
-      return JSON.parse(geoRawJson);
-    } catch {
-      return null;
-    }
-  }, [geoRawJson]);
-
-  const mapFilterValues = useMemo(() => {
-    if (!parsedGeoRaw || !mapFilterProperty) return [];
-    try {
-      return getGeoPropertyValues(parsedGeoRaw, geoObjectKey, mapFilterProperty);
-    } catch {
-      return [];
-    }
-  }, [parsedGeoRaw, geoObjectKey, mapFilterProperty]);
 
   const selectedUnitsCount = (() => {
     const keys = new Set<string>();
@@ -794,199 +723,11 @@ export function InspectorPanel() {
             )}
 
             {widget.type === 'range_txt' && (
-              <div className="space-y-2.5 pt-2 border-t border-slate-100">
-                <div>
-                  <span className="flex items-center font-medium text-slate-700 mb-1">
-                    <span>Modo de Regra</span>
-                    <FieldHint text="Escolha entre Intervalos (mínimo a máximo) ou Comparação direta (maior que, menor que, igual a)." />
-                  </span>
-                  <div className="grid grid-cols-2 gap-1 bg-slate-100 p-0.5 rounded-md">
-                    <button
-                      type="button"
-                      onClick={() => applyWidgetConfig({ rangeMode: 'intervals' })}
-                      className={`py-1 px-2 rounded text-[11px] font-medium transition-colors ${
-                        (cfg.rangeMode ?? 'intervals') === 'intervals'
-                          ? 'bg-white text-blue-700 shadow-2xs'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      Intervalos
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const hasRules = (cfg.comparisonRules?.length ?? 0) > 0;
-                        applyWidgetConfig({
-                          rangeMode: 'comparison',
-                          ...(!hasRules
-                            ? {
-                                comparisonRules: [
-                                  { operator: '>', value: 0, color: '#16A34A' },
-                                  { operator: '<', value: 0, color: '#DC2626' },
-                                  { operator: '=', value: 0, color: '#64748B' },
-                                ],
-                              }
-                            : {}),
-                        });
-                      }}
-                      className={`py-1 px-2 rounded text-[11px] font-medium transition-colors ${
-                        cfg.rangeMode === 'comparison'
-                          ? 'bg-white text-blue-700 shadow-2xs'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      Maior / Menor / Igual
-                    </button>
-                  </div>
-                </div>
-
-                {(cfg.rangeMode ?? 'intervals') === 'intervals' ? (
-                  <>
-                    <div className="flex items-center justify-between">
-                      <span className="flex items-center font-medium text-slate-700">
-                        <span>Intervalos de Cor</span>
-                        <FieldHint text="Define a cor do texto conforme o valor numérico importado cair entre mínimo e máximo." />
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const next = [
-                            ...(cfg.colorRanges ?? []),
-                            { min: 0, max: 100, color: '#2563EB' },
-                          ];
-                          applyWidgetConfig({ colorRanges: next });
-                        }}
-                        className="inline-flex items-center gap-1 text-blue-600 hover:underline"
-                      >
-                        <Plus className="w-3 h-3" />
-                        Add
-                      </button>
-                    </div>
-
-                    {(cfg.colorRanges ?? []).map((r, idx) => (
-                      <div key={idx} className="flex items-center gap-1.5">
-                        <input
-                          type="color"
-                          value={r.color}
-                          onChange={(e) => updateColorRange(idx, { color: e.target.value })}
-                          className="w-6 h-6 rounded border border-slate-200 shrink-0"
-                        />
-                        <input
-                          type="number"
-                          value={r.min}
-                          onChange={(e) =>
-                            updateColorRange(idx, { min: Number(e.target.value) })
-                          }
-                          className="w-14 border border-slate-200 rounded px-1.5 py-0.5 bg-white"
-                        />
-                        <span className="text-slate-400">a</span>
-                        <input
-                          type="number"
-                          value={r.max}
-                          onChange={(e) =>
-                            updateColorRange(idx, { max: Number(e.target.value) })
-                          }
-                          className="w-14 border border-slate-200 rounded px-1.5 py-0.5 bg-white"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const next = (cfg.colorRanges ?? []).filter(
-                              (_, i) => i !== idx
-                            );
-                            applyWidgetConfig({ colorRanges: next });
-                          }}
-                          className="text-slate-400 hover:text-red-600 ml-auto"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ))}
-                  </>
-                ) : (
-                  <>
-                    <div className="flex items-center justify-between">
-                      <span className="flex items-center font-medium text-slate-700">
-                        <span>Regras de Comparação</span>
-                        <FieldHint text="Avaliadas de cima para baixo; a primeira regra que bater define a cor do texto." />
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const next: ComparisonColorRule[] = [
-                            ...(cfg.comparisonRules ?? []),
-                            { operator: '>', value: 0, color: '#2563EB' },
-                          ];
-                          applyWidgetConfig({ comparisonRules: next });
-                        }}
-                        className="inline-flex items-center gap-1 text-blue-600 hover:underline"
-                      >
-                        <Plus className="w-3 h-3" />
-                        Add
-                      </button>
-                    </div>
-
-                    {(cfg.comparisonRules ?? []).map((rule, idx) => (
-                      <div key={idx} className="flex items-center gap-1.5">
-                        <input
-                          type="color"
-                          value={rule.color}
-                          onChange={(e) => {
-                            const next = [...(cfg.comparisonRules ?? [])];
-                            next[idx] = { ...next[idx], color: e.target.value };
-                            applyWidgetConfig({ comparisonRules: next });
-                          }}
-                          className="w-6 h-6 rounded border border-slate-200 shrink-0"
-                        />
-                        <select
-                          value={rule.operator}
-                          onChange={(e) => {
-                            const next = [...(cfg.comparisonRules ?? [])];
-                            next[idx] = {
-                              ...next[idx],
-                              operator: e.target.value as ComparisonOperator,
-                            };
-                            applyWidgetConfig({ comparisonRules: next });
-                          }}
-                          className="border border-slate-200 rounded px-1.5 py-0.5 bg-white text-[11px]"
-                        >
-                          <option value=">">&gt; Maior que</option>
-                          <option value=">=">&ge; Maior ou igual</option>
-                          <option value="<">&lt; Menor que</option>
-                          <option value="<=">&le; Menor ou igual</option>
-                          <option value="=">= Igual a</option>
-                          <option value="!=">&ne; Diferente de</option>
-                        </select>
-                        <input
-                          type="number"
-                          value={rule.value}
-                          onChange={(e) => {
-                            const next = [...(cfg.comparisonRules ?? [])];
-                            next[idx] = {
-                              ...next[idx],
-                              value: Number(e.target.value),
-                            };
-                            applyWidgetConfig({ comparisonRules: next });
-                          }}
-                          className="w-16 border border-slate-200 rounded px-1.5 py-0.5 bg-white"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const next = (cfg.comparisonRules ?? []).filter(
-                              (_, i) => i !== idx
-                            );
-                            applyWidgetConfig({ comparisonRules: next });
-                          }}
-                          className="text-slate-400 hover:text-red-600 ml-auto"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ))}
-                  </>
-                )}
-              </div>
+              <RangeTxtInspectorSection
+                cfg={cfg}
+                applyWidgetConfig={applyWidgetConfig}
+                updateColorRange={updateColorRange}
+              />
             )}
 
             {widget.type === 'fmt' && (
@@ -1105,553 +846,29 @@ export function InspectorPanel() {
             )}
 
             {(widget.type === 'bar' || widget.type === 'stack' || widget.type === 'pie') && (
-              <div className="space-y-2 pt-2 border-t border-slate-100">
-                <div className="flex items-center justify-between">
-                  <span className="flex items-center font-medium text-slate-700">
-                    <span>Séries</span>
-                    <FieldHint text="Cada série representa uma barra, fatia ou seção empilhada. Você pode usar a chave da série na aba Graficos ou definir um Marcador da seção independente (vai para a aba Geral)." />
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next = [
-                        ...(cfg.series ?? []),
-                        {
-                          key: `serie_${(cfg.series?.length ?? 0) + 1}`,
-                          label: `Série ${(cfg.series?.length ?? 0) + 1}`,
-                          color: '#3B82F6',
-                        },
-                      ];
-                      applyWidgetConfig( { series: next });
-                    }}
-                    className="inline-flex items-center gap-1 text-blue-600 hover:underline"
-                  >
-                    <Plus className="w-3 h-3" />
-                    Add
-                  </button>
-                </div>
-                {(cfg.series ?? []).map((s, idx) => (
-                  <div
-                    key={idx}
-                    className="p-2 rounded border border-slate-200 bg-slate-50 space-y-1.5"
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="color"
-                        value={s.color}
-                        onChange={(e) => updateSeries(idx, { color: e.target.value })}
-                        className="w-6 h-6 rounded border border-slate-200 shrink-0"
-                      />
-                      <input
-                        type="text"
-                        value={s.label}
-                        onChange={(e) => updateSeries(idx, { label: e.target.value })}
-                        placeholder="Rótulo"
-                        className="flex-1 border border-slate-200 rounded px-1.5 py-0.5 bg-white"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const next = (cfg.series ?? []).filter((_, i) => i !== idx);
-                          applyWidgetConfig( { series: next });
-                        }}
-                        className="text-slate-400 hover:text-red-600"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                    {widget.type !== 'stack' && (
-                      <input
-                        type="text"
-                        value={s.key}
-                        onChange={(e) => updateSeries(idx, { key: e.target.value })}
-                        placeholder="chave_serie"
-                        className="w-full font-mono text-[11px] border border-slate-200 rounded px-1.5 py-0.5 bg-white"
-                      />
-                    )}
-                    <input
-                      type="text"
-                      value={s.markerKey ?? ''}
-                      onChange={(e) =>
-                        updateSeries(idx, { markerKey: e.target.value })
-                      }
-                      placeholder="Marcador da seção (ex: *.noprazo)"
-                      className="w-full font-mono text-[11px] border border-slate-200 rounded px-1.5 py-0.5 bg-white"
-                    />
-                    {s.markerKey?.includes('*') && (
-                      <p className="text-[10px] font-mono text-blue-700">
-                        → {resolveMarkerKey(s.markerKey, activePage?.markerPrefix)}
-                      </p>
-                    )}
-                  </div>
-                ))}
-              </div>
+              <SeriesInspectorSection
+                widgetType={widget.type}
+                cfg={cfg}
+                pageMarkerPrefix={activePage?.markerPrefix}
+                applyWidgetConfig={applyWidgetConfig}
+                updateSeries={updateSeries}
+              />
             )}
 
             {widget.type === 'table' && (
-              <div className="space-y-2 pt-2 border-t border-slate-100">
-                <div className="flex items-center justify-between">
-                  <span className="flex items-center font-medium text-slate-700">
-                    <span>Colunas</span>
-                    <FieldHint text="Define o título visível e a chave de cada coluna da tabela na aba Tabelas da planilha." />
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next = [
-                        ...(cfg.columns ?? []),
-                        {
-                          key: `col_${(cfg.columns?.length ?? 0) + 1}`,
-                          label: `Coluna ${(cfg.columns?.length ?? 0) + 1}`,
-                          align: 'left' as const,
-                        },
-                      ];
-                      applyWidgetConfig( { columns: next });
-                    }}
-                    className="inline-flex items-center gap-1 text-blue-600 hover:underline"
-                  >
-                    <Plus className="w-3 h-3" />
-                    Add
-                  </button>
-                </div>
-                {(cfg.columns ?? []).map((c, idx) => (
-                  <div key={idx} className="flex items-center gap-1.5">
-                    <input
-                      type="text"
-                      value={c.label}
-                      onChange={(e) => updateColumn(idx, { label: e.target.value })}
-                      className="flex-1 border border-slate-200 rounded px-1.5 py-1"
-                    />
-                    <input
-                      type="text"
-                      value={c.key}
-                      onChange={(e) => updateColumn(idx, { key: e.target.value })}
-                      className="w-20 font-mono text-[11px] border border-slate-200 rounded px-1.5 py-1"
-                    />
-                  </div>
-                ))}
-                <div>
-                  <label className="flex items-center font-medium text-slate-700 mb-1">
-                    <span>Máx. de Linhas na Planilha</span>
-                    <FieldHint text="Quantidade de linhas pré-geradas para esta tabela quando você baixar o modelo .xlsx/.csv." />
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={50}
-                    value={cfg.maxRows ?? 5}
-                    onChange={(e) =>
-                      applyWidgetConfig( { maxRows: Number(e.target.value) })
-                    }
-                    className="w-full border border-slate-200 rounded-md px-2 py-1"
-                  />
-                </div>
-              </div>
+              <TableInspectorSection
+                cfg={cfg}
+                applyWidgetConfig={applyWidgetConfig}
+                updateColumn={updateColumn}
+              />
             )}
 
             {widget.type === 'map' && (
-              <div className="space-y-2.5 pt-2 border-t border-slate-100">
-                <div className="flex items-center justify-between">
-                  <span className="flex items-center font-medium text-slate-700">
-                    <span>Arquivo Geográfico (TopoJSON / GeoJSON)</span>
-                    <FieldHint text="Importe um mapa vetorial .topojson ou .geojson para desenhar polígonos reais e escolher qual propriedade divide e filtra as regiões." />
-                  </span>
-                </div>
-
-                <input
-                  ref={geoInputRef}
-                  type="file"
-                  accept=".json,.geojson,.topojson"
-                  className="hidden"
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
-                    if (!file) return;
-                    setGeoError(null);
-                    try {
-                      const text = await file.text();
-                      const raw = JSON.parse(text);
-                      const info = inspectGeoFile(raw);
-                      const built = buildGeoMapFeatures(
-                        raw,
-                        info.selectedObjectKey,
-                        info.suggestedPropertyKey
-                      );
-                      applyWidgetConfig( {
-                        geoRawJson: text,
-                        geoAvailableObjects: info.objectKeys,
-                        geoObjectKey: info.selectedObjectKey,
-                        geoAvailableProperties: info.propertyKeys,
-                        geoPropertyKey: info.suggestedPropertyKey,
-                        geoFeatures: built.features,
-                        geoViewBox: built.viewBox,
-                        regions: built.regions,
-                      });
-                    } catch (err) {
-                      setGeoError(
-                        err instanceof Error ? err.message : 'Erro ao ler arquivo'
-                      );
-                    }
-                    e.target.value = '';
-                  }}
-                />
-
-                <button
-                  type="button"
-                  onClick={() => geoInputRef.current?.click()}
-                  className="flex w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-blue-300 bg-blue-50/70 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100/70 transition-colors"
-                >
-                  <Upload className="w-3.5 h-3.5" />
-                  Importar TopoJSON / GeoJSON
-                </button>
-
-                {geoError && (
-                  <p className="text-[11px] text-red-600 font-medium">{geoError}</p>
-                )}
-
-                {cfg.geoFeatures && cfg.geoFeatures.length > 0 && (
-                  <div className="rounded-md border border-slate-200 bg-slate-50 p-2.5 space-y-2">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
-                        <MapPin className="w-3 h-3" />
-                        {cfg.geoFeatures.length} polígonos • {cfg.regions?.length ?? 0} divisões
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          applyWidgetConfig( {
-                            geoRawJson: undefined,
-                            geoFeatures: undefined,
-                            geoAvailableObjects: undefined,
-                            geoAvailableProperties: undefined,
-                            geoObjectKey: undefined,
-                            geoPropertyKey: undefined,
-                          })
-                        }
-                        className="text-slate-400 hover:text-red-600"
-                      >
-                        Limpar
-                      </button>
-                    </div>
-
-                    {cfg.geoAvailableObjects && cfg.geoAvailableObjects.length > 1 && (
-                      <div>
-                        <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                          Camada / Objeto do TopoJSON
-                        </label>
-                        <select
-                          value={cfg.geoObjectKey ?? ''}
-                          onChange={(e) => {
-                            if (!cfg.geoRawJson) return;
-                            const raw = JSON.parse(cfg.geoRawJson);
-                            const nextObj = e.target.value;
-                            const info = inspectGeoFile(raw, nextObj);
-                            const built = buildGeoMapFeatures(
-                              raw,
-                              nextObj,
-                              info.suggestedPropertyKey
-                            );
-                            applyWidgetConfig( {
-                              geoObjectKey: nextObj,
-                              geoAvailableProperties: info.propertyKeys,
-                              geoPropertyKey: info.suggestedPropertyKey,
-                              geoFeatures: built.features,
-                              geoViewBox: built.viewBox,
-                              regions: built.regions,
-                            });
-                          }}
-                          className="w-full border border-slate-200 rounded bg-white px-2 py-1 text-xs"
-                        >
-                          {cfg.geoAvailableObjects.map((objKey) => (
-                            <option key={objKey} value={objKey}>
-                              {objKey}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    )}
-
-                    {cfg.geoAvailableProperties && cfg.geoAvailableProperties.length > 0 && (
-                      <div>
-                        <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                          Como dividir (Campo / Propriedade)
-                        </label>
-                        <select
-                          value={cfg.geoPropertyKey ?? ''}
-                          onChange={(e) => {
-                            if (!cfg.geoRawJson) return;
-                            const raw = JSON.parse(cfg.geoRawJson);
-                            const nextProp = e.target.value;
-                            const built = buildGeoMapFeatures(
-                              raw,
-                              cfg.geoObjectKey,
-                              nextProp
-                            );
-                            applyWidgetConfig( {
-                              geoPropertyKey: nextProp,
-                              geoFeatures: built.features,
-                              geoViewBox: built.viewBox,
-                              regions: built.regions,
-                            });
-                          }}
-                          className="w-full border border-slate-200 rounded bg-white px-2 py-1 text-xs"
-                        >
-                          {cfg.geoAvailableProperties.map((prop) => (
-                            <option key={prop} value={prop}>
-                              {prop}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    )}
-
-                    {cfg.geoAvailableProperties && cfg.geoAvailableProperties.length > 0 && cfg.geoRawJson && (
-                      <div className="pt-2 border-t border-slate-200 space-y-2">
-                        <label className="flex items-center gap-2 text-[11px] font-medium text-slate-700">
-                          <input
-                            type="checkbox"
-                            checked={cfg.mapFilterEnabled ?? false}
-                            onChange={(e) => {
-                              const enabled = e.target.checked;
-                              const raw = JSON.parse(cfg.geoRawJson!);
-                              if (!enabled) {
-                                const built = buildGeoMapFeatures(
-                                  raw,
-                                  cfg.geoObjectKey,
-                                  cfg.geoPropertyKey
-                                );
-                                applyWidgetConfig( {
-                                  mapFilterEnabled: false,
-                                  geoFeatures: built.features,
-                                  geoViewBox: built.viewBox,
-                                  regions: built.regions,
-                                });
-                              } else {
-                                const filterProp =
-                                  cfg.mapFilterProperty || cfg.geoAvailableProperties![0];
-                                const values = getGeoPropertyValues(
-                                  raw,
-                                  cfg.geoObjectKey,
-                                  filterProp
-                                );
-                                const filterVal = cfg.mapFilterValue && values.includes(cfg.mapFilterValue)
-                                  ? cfg.mapFilterValue
-                                  : values[0] ?? '';
-                                const built = buildGeoMapFeatures(
-                                  raw,
-                                  cfg.geoObjectKey,
-                                  cfg.geoPropertyKey,
-                                  filterVal ? { property: filterProp, value: filterVal } : undefined
-                                );
-                                applyWidgetConfig( {
-                                  mapFilterEnabled: true,
-                                  mapFilterProperty: filterProp,
-                                  mapFilterValue: filterVal,
-                                  geoFeatures: built.features,
-                                  geoViewBox: built.viewBox,
-                                  regions: built.regions,
-                                });
-                              }
-                            }}
-                          />
-                          Exibir apenas uma seleção (ex: Subprefeitura)
-                        </label>
-
-                        {cfg.mapFilterEnabled && (
-                          <div className="space-y-1.5">
-                            <div>
-                              <label className="block text-[10px] font-medium text-slate-600 mb-0.5">
-                                Campo de Filtro
-                              </label>
-                              <select
-                                value={cfg.mapFilterProperty ?? ''}
-                                onChange={(e) => {
-                                  if (!parsedGeoRaw) return;
-                                  const filterProp = e.target.value;
-                                  const values = getGeoPropertyValues(
-                                    parsedGeoRaw,
-                                    cfg.geoObjectKey,
-                                    filterProp
-                                  );
-                                  const filterVal = values[0] ?? '';
-                                  const built = buildGeoMapFeatures(
-                                    parsedGeoRaw,
-                                    cfg.geoObjectKey,
-                                    cfg.geoPropertyKey,
-                                    filterVal ? { property: filterProp, value: filterVal } : undefined
-                                  );
-                                  applyWidgetConfig( {
-                                    mapFilterProperty: filterProp,
-                                    mapFilterValue: filterVal,
-                                    geoFeatures: built.features,
-                                    geoViewBox: built.viewBox,
-                                    regions: built.regions,
-                                  });
-                                }}
-                                className="w-full border border-slate-200 rounded bg-white px-2 py-1 text-xs"
-                              >
-                                {cfg.geoAvailableProperties.map((prop) => (
-                                  <option key={prop} value={prop}>
-                                    {prop}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-
-                            <div>
-                              <label className="block text-[10px] font-medium text-slate-600 mb-0.5">
-                                Valor Ativo (Zoom automático)
-                              </label>
-                              <select
-                                value={cfg.mapFilterValue ?? ''}
-                                onChange={(e) => {
-                                  if (!parsedGeoRaw) return;
-                                  const filterVal = e.target.value;
-                                  const built = buildGeoMapFeatures(
-                                    parsedGeoRaw,
-                                    cfg.geoObjectKey,
-                                    cfg.geoPropertyKey,
-                                    filterVal && cfg.mapFilterProperty
-                                      ? { property: cfg.mapFilterProperty, value: filterVal }
-                                      : undefined
-                                  );
-                                  applyWidgetConfig( {
-                                    mapFilterValue: filterVal,
-                                    geoFeatures: built.features,
-                                    geoViewBox: built.viewBox,
-                                    regions: built.regions,
-                                  });
-                                }}
-                                className="w-full border border-slate-200 rounded bg-white px-2 py-1 text-xs"
-                              >
-                                {mapFilterValues.map((v) => (
-                                  <option key={v} value={v}>
-                                    {v}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                <label className="flex items-center font-medium text-slate-700">
-                  <span>Regiões / Divisões (1 por linha)</span>
-                  <FieldHint text="Lista exata dos nomes de bairros/regiões que serão gerados na aba Mapa da planilha para colorir cada polígono." />
-                </label>
-                <textarea
-                  rows={4}
-                  value={(cfg.regions ?? []).join('\n')}
-                  onChange={(e) =>
-                    applyWidgetConfig( {
-                      regions: e.target.value
-                        .split('\n')
-                        .map((s) => s.trim())
-                        .filter(Boolean),
-                    })
-                  }
-                  className="w-full border border-slate-200 rounded-md p-2 font-mono text-[11px] bg-white"
-                />
-                <div className="flex items-center justify-between pt-1">
-                  <span className="flex items-center font-medium text-slate-700">
-                    <span>Faixas de Cor</span>
-                    <FieldHint text="Intervalos numéricos (mínimo a máximo) que definem a cor de preenchimento de cada região no mapa." />
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const current = cfg.colorRanges ?? [];
-                      const lastMax = current.length > 0 ? current[current.length - 1].max : 0;
-                      const nextMax = lastMax + 25;
-                      applyWidgetConfig({
-                        colorRanges: [
-                          ...current,
-                          {
-                            min: current.length > 0 ? lastMax : 0,
-                            max: nextMax,
-                            color: '#2563EB',
-                            label: `${current.length > 0 ? lastMax : 0}–${nextMax}`,
-                          },
-                        ],
-                      });
-                    }}
-                    className="inline-flex items-center gap-1 text-blue-600 hover:underline text-[11px]"
-                  >
-                    <Plus className="w-3 h-3" />
-                    Adicionar
-                  </button>
-                </div>
-
-                {(cfg.colorRanges ?? []).length === 0 && (
-                  <p className="text-[10px] text-slate-400">
-                    Usando faixas padrão. Clique em Adicionar para personalizar.
-                  </p>
-                )}
-
-                {(cfg.colorRanges ?? []).map((r, idx) => (
-                  <div key={idx} className="space-y-1 rounded border border-slate-200 bg-white p-1.5">
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="color"
-                        value={r.color}
-                        onChange={(e) => updateColorRange(idx, { color: e.target.value })}
-                        className="w-6 h-6 rounded border border-slate-200 shrink-0"
-                      />
-                      <input
-                        type="number"
-                        value={r.min}
-                        onChange={(e) =>
-                          updateColorRange(idx, { min: Number(e.target.value) })
-                        }
-                        className="w-14 border border-slate-200 rounded px-1.5 py-0.5 bg-white text-xs"
-                      />
-                      <span className="text-slate-400 text-[11px]">a</span>
-                      <input
-                        type="number"
-                        value={r.max}
-                        onChange={(e) =>
-                          updateColorRange(idx, { max: Number(e.target.value) })
-                        }
-                        className="w-14 border border-slate-200 rounded px-1.5 py-0.5 bg-white text-xs"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const next = (cfg.colorRanges ?? []).filter((_, i) => i !== idx);
-                          applyWidgetConfig({ colorRanges: next });
-                        }}
-                        className="text-slate-400 hover:text-red-600 ml-auto"
-                        title="Remover intervalo"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                    <input
-                      type="text"
-                      value={r.label ?? ''}
-                      onChange={(e) =>
-                        updateColorRange(idx, { label: e.target.value || undefined })
-                      }
-                      placeholder={`Legenda (ex: ${r.min}–${r.max})`}
-                      className="w-full border border-slate-200 rounded px-1.5 py-0.5 text-[11px] bg-slate-50"
-                    />
-                  </div>
-                ))}
-
-                <label className="flex items-center justify-between border border-slate-200 rounded-md px-2 py-1 bg-white">
-                  <span className="text-[11px] text-slate-600">Cor padrão (sem dado)</span>
-                  <input
-                    type="color"
-                    value={cfg.defaultRegionColor ?? '#E2E8F0'}
-                    onChange={(e) =>
-                      applyWidgetConfig({ defaultRegionColor: e.target.value })
-                    }
-                    className="w-6 h-5"
-                  />
-                </label>
-              </div>
+              <MapInspectorSection
+                cfg={cfg}
+                applyWidgetConfig={applyWidgetConfig}
+                updateColorRange={updateColorRange}
+              />
             )}
 
             {widget.type === 'comment' && (
@@ -2279,105 +1496,10 @@ export function InspectorPanel() {
               </div>
             )}
 
-            <details className="rounded-lg border border-slate-200 bg-slate-50 p-2">
-              <summary className="cursor-pointer text-[11px] font-semibold text-slate-700 select-none">
-                Formatação por Elemento (Título, Subtítulo, Números, Rótulos, Legenda)
-              </summary>
-              <div className="mt-2 space-y-2">
-                {(
-                  [
-                    ['titleStyle', 'Título'],
-                    ['subtitleStyle', 'Subtítulo'],
-                    ['valueStyle', 'Números / Valores'],
-                    ['labelStyle', 'Séries / Rótulos'],
-                    ['legendStyle', 'Legenda'],
-                  ] as const
-                ).map(([key, label]) => {
-                  const styleObj: TextElementStyle = cfg[key] ?? {};
-                  const updateEl = (patch: Partial<TextElementStyle>) =>
-                    applyWidgetConfig({
-                      [key]: { ...styleObj, ...patch },
-                    });
-                  return (
-                    <div
-                      key={key}
-                      className="rounded border border-slate-200 bg-white p-1.5 space-y-1"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-medium text-slate-700">
-                          {label}
-                        </span>
-                        {cfg[key] && (
-                          <button
-                            type="button"
-                            onClick={() => applyWidgetConfig({ [key]: undefined })}
-                            className="text-[10px] text-slate-400 hover:text-red-600"
-                          >
-                            Resetar
-                          </button>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <input
-                          type="number"
-                          min={6}
-                          max={72}
-                          placeholder="Tam."
-                          value={styleObj.fontSize ?? ''}
-                          onChange={(e) =>
-                            updateEl({
-                              fontSize:
-                                e.target.value === ''
-                                  ? undefined
-                                  : Number(e.target.value),
-                            })
-                          }
-                          className="w-12 border border-slate-200 rounded px-1 py-0.5 text-[11px]"
-                          title="Tamanho da fonte (px)"
-                        />
-                        <input
-                          type="color"
-                          value={styleObj.color ?? '#0F172A'}
-                          onChange={(e) => updateEl({ color: e.target.value })}
-                          className="w-6 h-5 rounded border border-slate-200 shrink-0"
-                          title="Cor do texto"
-                        />
-                        <select
-                          value={styleObj.fontWeight ?? ''}
-                          onChange={(e) =>
-                            updateEl({
-                              fontWeight:
-                                e.target.value === ''
-                                  ? undefined
-                                  : (e.target.value as TextElementStyle['fontWeight']),
-                            })
-                          }
-                          className="flex-1 min-w-0 border border-slate-200 rounded px-1 py-0.5 text-[11px] bg-white"
-                        >
-                          <option value="">Peso padrão</option>
-                          <option value="normal">Normal</option>
-                          <option value="medium">Médio</option>
-                          <option value="semibold">Semi-neg.</option>
-                          <option value="bold">Negrito</option>
-                        </select>
-                        <button
-                          type="button"
-                          onClick={() => updateEl({ italic: !styleObj.italic })}
-                          className={`px-1.5 py-0.5 rounded border text-[11px] italic ${
-                            styleObj.italic
-                              ? 'border-blue-500 bg-blue-50 text-blue-700 font-semibold'
-                              : 'border-slate-200 text-slate-500'
-                          }`}
-                          title="Itálico"
-                        >
-                          I
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </details>
+            <ElementTypographySection
+              cfg={cfg}
+              applyWidgetConfig={applyWidgetConfig}
+            />
 
             {(widget.type === 'bar' || widget.type === 'stack') && (
               <div>
